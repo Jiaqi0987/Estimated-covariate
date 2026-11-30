@@ -1,8 +1,6 @@
 # Regression with estimated covariates
 
-Replication code for the JRSS-B manuscript: estimators, simulations, NLSY97
-application analysis and figures. Run commands from this directory.
-
+Replication code for 'On regression with estimated covariates and conditional effects given the propensity score'
 ## Organization
 
 | File or folder | Purpose |
