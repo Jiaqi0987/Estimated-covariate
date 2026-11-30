@@ -88,8 +88,4 @@ when changing a DGP. Selection manifests are written with the figures.
 | `application_plot.pdf` | `process_application_outputs.R application` | `process_application_outputs.R` |
 | `cv_nuisance_losses.pdf` | `process_application_outputs.R nuisance` | `process_application_outputs.R` |
 
-M1/linear figures are used in the main manuscript; remaining simulation settings
-are in the supplement. Figure numbering may change when the first figure is split.
-PDFs are the submission files; PNGs are previews. Captions belong in the manuscript.
-The existing palette, estimator labels and no-polynomial panel selection are retained.
 
