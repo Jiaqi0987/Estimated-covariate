@@ -400,9 +400,9 @@ der.est      <- approx(x = eval_dense, y = der_fit, xout = pihat,      rule = 2)
 der.est_cali <- approx(x = eval_dense, y = der_fit, xout = pihat_cali, rule = 2)$y
 
 # ---- tuning grids ----
-df.seq.fourier <- 1
-df.seq.poly    <- 1
-df.seq.bs      <- 1
+df.seq.fourier <- seq(1,9)
+df.seq.poly    <- seq(1,9)
+df.seq.bs      <- seq(1,9)
 h.seq          <- seq(0.05, 0.2, length.out = 15)
 
 # ---- repeated tuning and final estimators ----
