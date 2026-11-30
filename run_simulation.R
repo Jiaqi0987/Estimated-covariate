@@ -118,9 +118,9 @@ message("SLURM_CPUS_PER_TASK = ", Sys.getenv("SLURM_CPUS_PER_TASK"),
 # -------------------------------
 # Sources & packages
 # -------------------------------
-# Keep these file names in the same folder as this script.
-source("./estimator_functions.R")
-source("./simulation_functions.R")
+# Shared estimator and simulation functions live in src/.
+source("./src/estimator_functions.R")
+source("./src/simulation_functions.R")
 
 suppressPackageStartupMessages({
   library(parallel)
@@ -299,12 +299,16 @@ run_sims <- function(config, nsim, seed_offset, label) {
           " bandwidth=", config$bandwidth_mode,
           " cores=", cores)
 
-  mclapply(
+  ans <- mclapply(
     X = seq_len(nsim),
     FUN = function(s) simu_rslt(seed = seed_offset + s, config = config),
     mc.cores = cores,
     mc.preschedule = FALSE
   )
+  bad <- which(vapply(ans, function(x) is.null(x) || inherits(x, "try-error"), logical(1)))
+  if (length(bad)) stop("Failed replications (not saved as a complete run): ",
+                        paste(seed_offset + bad, collapse = ", "))
+  ans
 }
 
 get_dfh <- function(one_result, estimator, basis) {
@@ -406,6 +410,8 @@ run_cv_bandwidth <- function(bw_mode, fixed_h_value = h_fixed) {
 
   saveRDS(
     list(
+      runtime = list(session = sessionInfo(), seeds = 100000 + seq_len(nsim),
+                     source_md5 = tools::md5sum(c("src/estimator_functions.R", "src/simulation_functions.R"))),
       result = cv_result,
       config = cv_config,
       fixed_tuning = NULL,
@@ -498,6 +504,9 @@ final_file <- file.path(
 )
 saveRDS(
   list(
+    runtime = list(session = sessionInfo(), seeds = 100000 + seq_len(nsim),
+                   pilot_seeds = seq_len(nsim_pilot),
+                   source_md5 = tools::md5sum(c("src/estimator_functions.R", "src/simulation_functions.R"))),
     result = final_result,
     config = final_config,
     pilot_result = pilot_result,

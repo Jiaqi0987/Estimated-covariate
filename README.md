@@ -1,119 +1,97 @@
-# Simulation Code for Regression With Estimated Covariates
+# Regression with estimated covariates
 
-The code studies nonparametric regression when the covariate used in the second-stage regression is itself estimated in a first stage. 
+Replication code for the JRSS-B manuscript: estimators, simulations, NLSY97
+application analysis and figures. Run commands from this directory.
 
-## Methods Implemented
+## Organization
 
-The simulation compares the following estimator families:
+| File or folder | Purpose |
+|---|---|
+| `run_simulation.R` | Run one simulation configuration |
+| `data_analysis.R` | Prepare application inputs or fit effect curves |
+| `process_simulation_outputs.R` | Generate simulation figures |
+| `process_application_outputs.R` | Generate application effect and nuisance-loss figures |
+| `src/` | Estimators, simulation functions, tuning helpers, plotting functions and checks |
 
-- `OR`: oracle benchmark that regresses on the true propensity score `r(X)`.
-- `PI`: plug-in estimator that regresses `Y` on the estimated propensity score `rhat(X)`.
-- `CPI`: corrected plug-in estimator that subtracts an estimated first-stage bias correction before the second-stage regression.
-- `BC`: influence-function-based bias-corrected estimator.
-- `PI_cali`: plug-in estimator after isotonic calibration of `rhat(X)`.
-- `BC_cali`: bias-corrected estimator after isotonic calibration of `rhat(X)`.
-- `CPI_or`, `BC_or`, and `BC_or_cali`: oracle variants used for benchmarking pieces of the correction.
 
-Each estimator is evaluated with multiple second-stage regression bases:
 
-- Fourier/cosine basis
-- Polynomial basis
-- B-spline basis
-- Local-linear smoothing via `nprobust::lprobust`
+## Simulations
 
-## Requirements
+```sh
+# Accuracy: one configuration, 500 replications
+Rscript run_simulation.R --mode cv_only --setting 1 --g_type linear \
+  --n 2500 --n_tr 2500 --nsim 500 --bandwidth cv --outdir results_cv_ntr2500
 
-The code requires R and the following R packages:
+# Coverage/interval length: 50 pilot + 500 final replications
+Rscript run_simulation.R --mode pilot_fixed --setting 1 --g_type linear \
+  --n 2500 --n_tr 2500 --nsim_pilot 50 --nsim 500 --outdir results
 
-```r
-install.packages(c(
-  "nprobust",
-  "splines2",
-  "gbm",
-  "caret",
-  "glmnet",
-  "mvtnorm",
-  "mgcv",
-  "future.apply",
-  "ranger",
-  "ggplot2",
-  "dplyr",
-  "tidyr",
-  "patchwork"
-))
+# Complete paper grid: M1–M3, null/linear, ntr=2500/10000 for inference
+bash src/run_paper_simulations.sh
 ```
 
-## CV-Only Simulation Workflow
+Slurm alternative: `mkdir -p logs`, then `sbatch src/submit_simulation.sbatch`
+for the 12 pilot/fixed runs and
+`MODE=cv_only sbatch --array=1-6 src/submit_simulation.sbatch` for accuracy.
+Configure the R module for your cluster. `SLURM_CPUS_PER_TASK` controls workers.
+Default final seeds are 100001–100500; pilot seeds are 1–50. New results record
+session information and source checksums. Full-study runtime has not been benchmarked.
 
-The CV-only workflow runs each replication with cross-validated tuning. For local-polynomial estimators, `--bandwidth` controls how the bandwidth is chosen:
+## NLSY97 application
 
-- `cv`: each estimator uses its own default/CV bandwidth.
-- `oracle`: non-oracle local-polynomial estimators use the bandwidth selected by the oracle estimator in that replication.
-- `fixed`: all local-polynomial estimators use user-specified fixed bandwidths.
-- `all`: runs `cv`, `oracle`, and each fixed bandwidth in one invocation.
+The data source is the **National Longitudinal Survey of Youth 1997 (NLSY97)**,
+U.S. Bureau of Labor Statistics. 
 
-Example:
+Set `data_file`, `results_dir`, `figures_dir` and `num_cores` at the top of
+`data_analysis.R`, then run:
 
-```bash
-Rscript run_simulation.R \
-  --mode cv_only \
-  --setting 1 \
-  --g_type null \
-  --n 2500 \
-  --n_tr 2500 \
-  --nsim 500 \
-  --bandwidth all \
-  --h_fixed_values 0.10,0.15,0.20 \
-  --outdir results_cv_ntr2500
+```sh
+Rscript data_analysis.R
 ```
 
-## Pilot-Fixed Simulation Workflow
+The full analysis code is in `data_analysis.R`; reusable tuning and plotting
+functions are in `src/application_helpers.R`. The complete figure code is in
+`process_application_outputs.R` and `process_simulation_outputs.R`.
 
-The pilot-fixed workflow is used for coverage and confidence-interval comparisons with fixed tuning parameters:
+This runs preparation, nuisance training, effect estimation and both application
+figures in sequence. The input is the prepared Stata subset with `unempprop`,
+`compcoll25` and the covariates listed in `data_analysis.R`. Intermediate
+participant-level files stay in `results/application/`; figures go to `figures/`.
+Use a new results directory for a new training run to preserve previous estimates.
 
-1. Run `nsim_pilot` pilot replications with cross-validated `df` or `h`.
-2. Take the median selected tuning value separately for each estimator and basis.
-3. Run `nsim` final replications with those estimator-specific fixed tuning choices.
 
-Example:
 
-```bash
-Rscript run_simulation.R \
-  --mode pilot_fixed \
-  --setting 1 \
-  --g_type null \
-  --n 2500 \
-  --n_tr 2500 \
-  --nsim_pilot 50 \
-  --nsim 500 \
-  --outdir results
+## Figures
+
+```sh
+# All simulation figures (or select main, coverage, ci)
+Rscript process_simulation_outputs.R all
+
+# Application effect curves
+Rscript process_application_outputs.R application /local/application_results.rds /local/figures
+
+# Supplemental nuisance-loss figure
+Rscript process_application_outputs.R nuisance /local/prepared/application.rds \
+  /local/prepared/nuisances.rds /local/cv_nuisance_losses.pdf
 ```
 
-## Running on Slurm
+Simulation inputs default to `results_cv_ntr2500/` and `results/`; outputs default
+to `figures/`. Override them with `CV_RESULT_DIR`, `FIXED_RESULT_DIR` and `OUT_DIR`.
+Scripts require 500 final replications and 50 pilot replications for inference.
+Use one intended result file per configuration and a fresh output directory
+when changing a DGP. Selection manifests are written with the figures.
 
-The included Slurm script runs simulation arrays on a cluster.
+| Figure files | Command | Implementation |
+|---|---|---|
+| `main_setting{1,2,3}_{linear,null}_ntr2500.pdf` | `process_simulation_outputs.R main` | `process_simulation_outputs.R` |
+| `main_setting1_linear_ntr2500_upper.pdf`, `_lower.pdf` | `process_simulation_outputs.R main` | `process_simulation_outputs.R` |
+| `coverage_smoothing_target_setting{1,2,3}_{linear,null}.pdf` | `process_simulation_outputs.R coverage` | `process_simulation_outputs.R` |
+| `ci_length_setting{1,2,3}_{linear,null}_ntr2500.pdf` | `process_simulation_outputs.R ci` | `process_simulation_outputs.R` |
+| `application_plot.pdf` | `process_application_outputs.R application` | `process_application_outputs.R` |
+| `cv_nuisance_losses.pdf` | `process_application_outputs.R nuisance` | `process_application_outputs.R` |
 
-Pilot-fixed runs:
+M1/linear figures are used in the main manuscript; remaining simulation settings
+are in the supplement. Figure numbering may change when the first figure is split.
+PDFs are the submission files; PNGs are previews. Captions belong in the manuscript.
+The existing palette, estimator labels and no-polynomial panel selection are retained.
 
-```bash
-sbatch submit_simulation.sbatch
-```
-
-CV-only runs:
-
-```bash
-MODE=cv_only BANDWIDTH=all H_FIXED_VALUES=0.10,0.15,0.20 \
-  sbatch --array=1-6 submit_simulation.sbatch
-```
-
-The script uses `SLURM_CPUS_PER_TASK` to set the number of parallel workers for `parallel::mclapply`.
-
-## Plotting
-
-After result files exist in run:
-
-```bash
-Rscript generate_plots.R
-```
-
-For pilot-fixed result files, the coverage plot uses the fixed tuning table saved in the result file and targets the corresponding smoothed estimand. For CV-only results, no fixed tuning table is available, so the coverage plot falls back to realized CV-selected `df/h` values from each replication.
