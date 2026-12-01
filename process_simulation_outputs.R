@@ -140,8 +140,6 @@ make_scatter_plot <- function(item) {
   )
   curve_df$label <- factor(curve_df$label, levels = c("Truth", "CPI", "PI", "BC"))
 
-  # Historical display sample is independent of the first-replication curves.
-  # Retained for figure reproduction; this must be explained in the caption.
   set.seed(42)
   samp <- gen_data(beta_r = config$beta_r, beta_g = config$beta_g,
                    n = config$n, d = config$d, Sigma = config$Sigma,

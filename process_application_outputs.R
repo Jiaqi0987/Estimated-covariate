@@ -124,7 +124,7 @@ message("Saved: application_plot.pdf and application_plot.png")
   invisible(p)
 }
 
-# Historical S16: grey points are outer-fold base-learner losses; red is the
+# Figure S16: grey points are outer-fold base-learner losses; red is the
 # unweighted mean of fold losses. Stacked learners are omitted by label mapping.
 square_loss <- function(u, w) sum((u-w)^2) / length(u)
 log_loss <- function(u, w){

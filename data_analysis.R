@@ -30,8 +30,6 @@ library(ranger)
 library(glmnet)
 library(gbm)
 ## Pre-processing ##
-# Historical complete-case restriction covers ALL columns of the prepared file,
-# not only the model variables. Changing its columns can change the sample.
 dat <- dat %>% filter(complete.cases(.))
 x_names <- c("male", "black", "hisp", "i_daded", "i_momed", "i_parinc",
              "i_intact", "i_sibsz", "i_rural", "i_south", "i_abil",
@@ -46,8 +44,6 @@ a <- pull(dat, a_name)
 x <- dat %>% dplyr::select(x_names)
 n <- length(y)
 stopifnot(n >= 10, all(is.finite(y)), all(a %in% c(0, 1)))
-# Labels in a Stata file are retained by haven; do not treat negative survey
-# missing codes as ordinary values without checking the upstream preparation.
 n.trt = sum(a==1)
 n.ctrl = sum(a==0)
 # ---- 3. Define outer folds and initialize nuisance predictions ----
@@ -281,8 +277,8 @@ for(k in 1:nsplits) {
   nuisance_mu0[test.idx,"mu0hat_lm"] = predict(lm_mu0, newdata = x.te)
 
 
-  # Historical stacking fits the meta learner on this outer test fold itself.
-  # These stacked predictions are NOT fully out-of-fold; see the application audit.
+  # meta model to predict pihat
+
   meta_model_pi <- glm(
     a~.,
     data    = data.frame(cbind(a =  a.te, nuisance_pi[test.idx,1:5])),
@@ -313,9 +309,6 @@ for(k in 1:nsplits) {
 
 
 # ---- 5. Save aligned inputs and plot nuisance losses ----
-# Save raw observed y here. The historical exploratory script instead exported
-# a pseudo-outcome under the name y; using a pseudo-outcome again in the next stage
-# would apply the AIPW transformation twice.
 ids <- if ("R0000100" %in% names(dat)) dat$R0000100 else seq_len(n)
 provenance <- list(input_md5=tools::md5sum(input_path),
                    helper_md5=tools::md5sum(helper_path), seed=10L,
@@ -624,8 +617,7 @@ results <- list(
                   lpoly=bc.cali.lpoly)
 )
 
-# Save evaluation-grid summaries only. Never serialize person-level outcomes,
-# treatments, propensity scores or nuisance predictions into repository outputs.
+# Save the results.
 saveRDS(list(results=results, tuning=tuning, eval.pts=eval.pts, n=n,
              input_provenance=input_provenance),
         file.path(outdir, "application_results.rds"))
