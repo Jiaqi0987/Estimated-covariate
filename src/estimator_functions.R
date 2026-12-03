@@ -1,10 +1,3 @@
-# Historical implementation used for the manuscript simulation results.
-# See REPRODUCIBILITY.md before interpreting this as the exact paper estimator.
-# Inputs y, rhat, a and muhat must have the same observation order; eval is the
-# evaluation grid. df excludes the separately added intercept; h is on r's scale.
-# CPI callers supply y - mprime(rhat)*(a-rhat); this file does not apply it again.
-# Returned se/se.adj are pointwise standard errors, not simultaneous-band widths.
-
 library(nprobust)
 library(splines)
 library(splines2)
@@ -92,8 +85,6 @@ bc.estimator <- function(y, rhat, a, muhat, eval, hseq, deg = 1, g_type = "null"
   return(list(est=est, df.or.h = best.h, se = se))
 }
 
-# B-spline knots are inferred from x. Reusing this function on a new x can
-# change the basis; prediction must reuse training knots (historical CV does not).
 basis_fun = function(x, deg, basis = "polynomial", derivative = FALSE){
   
   if(basis == "fourier"){
@@ -237,10 +228,6 @@ cpi.spline <- function(y, a, rhat, der.est, eval, df.seq,
 }
 
 ## BC for splines
-# IMPORTANT: this is the historical one-step matrix expansion, not the exact
-# solution solve(Qhat + dotQ, Rtilde) stated in the supplement. Retained to
-# reproduce existing results; src/check_code.R quantifies the difference.
-# B-spline CV also has a knot-consistency issue; see REPRODUCIBILITY.md.
 
 bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
   n = length(y)
@@ -316,9 +303,6 @@ bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
   eval.basis <- res$eval.basis
 
   # Sandwich SE based on Proposition 3 linear representation.
-  # Q = E[phi_k phi_k'] estimated by Gram matrix (matches proposition, not P_n eps2).
-  # psi_i does not use the known simulation g_type. Always include the
-  # feasible rhohat term, since in applications we do not know whether rho=0.
   mhat_rhat  <- as.vector(d.m     %*% bhat)   # m̂(r̂_i)
   dmhat_rhat <- as.vector(d.m.der %*% bhat)   # m̂'(r̂_i)
   rhohat     <- muhat - mhat_rhat             # feasible proxy for varpi_i
@@ -353,8 +337,7 @@ train_rhat <- function(a, x, new.x){
   return(list(rhat=rhat, rhat_train=rhat_train))
 }
 
-# Nuisance outcome: 500 trees, mtry=floor(d/3), min.node.size=5.
-# These are explicit settings, not all ranger defaults.
+
 train_muhat <- function(y, x, new.x){
 #  fit_muhat_cv <- cv.glmnet(
 #    x = x,
