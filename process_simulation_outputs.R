@@ -477,10 +477,9 @@ get_main_plot_y_max <- function(item) {
 make_sieve_targets_one <- function(r_pop, mr_pop, eval.pts, df_seq, basis) {
   basis_str <- switch(basis, fourier = "fourier", bs = "bspline", poly = "polynomial")
   targets <- lapply(df_seq, function(k) {
-    Phi <- cbind(1, basis_fun(r_pop, k, basis = basis_str))
-    # Historical target: for bs, these evaluation knots differ from population
-    # knots. This is a known scientific issue, not an endorsed corrected target.
-    Phi_eval <- cbind(1, basis_fun(eval.pts, k, basis = basis_str))
+    knots    <- if (basis == "bs") bs_knots(r_pop, k) else NULL
+    Phi <- cbind(1, basis_fun(r_pop, k, basis = basis_str,knots = knots))
+    Phi_eval <- cbind(1, basis_fun(eval.pts, k, basis = basis_str,knots =knots))
     XtX <- crossprod(Phi)
     beta_k <- tryCatch(
       solve(XtX, crossprod(Phi, mr_pop)),

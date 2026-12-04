@@ -1,14 +1,9 @@
-# Nuisance-training subset of the user-supplied helpers_LinLiu.R.
-# Matching upstream: Kerollos Wanis (2023), src/estimation_functions.R,
-# Falsification-using-higher-order-influence-functions, commit
-# 07318b6c7125df11e6173178b0d9b6b2d2b3732d.
+# Nuisance-training helpers for the NLSY97 application.
+# Adapted from helpers_LinLiu.R, which builds on Kerollos Wanis (2023),
+# src/estimation_functions.R, Falsification-using-higher-order-influence-functions,
+# commit 07318b6c7125df11e6173178b0d9b6b2d2b3732d.
 # https://github.com/KerollosWanis/Falsification-using-higher-order-influence-functions
 # Copyright (c) 2023 KerollosWanis. MIT: third_party/LICENSE-Wanis.txt.
-# See REPRODUCIBILITY.md for the code comparison and BibTeX citation.
-# The supplied file modifies the upstream tuning functions. Their bodies are
-# preserved here, including known RNG, tie-selection and spline-basis issues.
-# Requires parallel, pbapply, gbm, ranger, splines and glmnet to be attached by
-# the caller, as in the original application workflow.
 
 calc_mse <- function(true, pred){
 
@@ -257,4 +252,5 @@ lpoly_fmt <- function(lp) list(
   se.rb  = lp$Estimate[,"se.rb"],
   h      = mean(lp$Estimate[,"h"])
 )
-
+lasso_terms  <- function(formula, data) terms(model.frame(formula, data))
+lasso_design <- function(tt, data) model.matrix(tt, model.frame(tt, data))[, -1, drop = FALSE]

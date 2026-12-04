@@ -203,15 +203,21 @@ for(k in 1:nsplits) {
                    mtry = params_rf_mu1$mtry,
                    probability = F, oob.error = F)
 
-  X_tr_mu1 <- model.matrix(params_lasso_mu1$model_formula, x.tr[a.tr ==1,])[,-1]
-  lasso_mu1 =  glmnet(y = y.tr[a.tr ==1], x = X_tr_mu1,
-                      family="gaussian", alpha=1, intercept=T, lambda = params_lasso_mu1$lambda)
-  X_tr_mu0 <- model.matrix(params_lasso_mu0$model_formula, x.tr[a.tr ==0,])[,-1]
-  lasso_mu0 = glmnet(y = y.tr[a.tr ==0], x = X_tr_mu0,
-                     family="gaussian", alpha=1, intercept=T, lambda = params_lasso_mu0$lambda)
-  X_tr_pi <- model.matrix(params_lasso_pi$model_formula, x.tr)[,-1]
-  lasso_pi = glmnet(y = a.tr, x = X_tr_pi, family = "binomial", alpha = 1, intercept = T, lambda = params_lasso_pi$lambda)
-
+  x.tr1 <- x.tr[a.tr == 1, ];  x.tr0 <- x.tr[a.tr == 0, ]
+  tt_mu1 <- lasso_terms(params_lasso_mu1$model_formula, x.tr1)
+  tt_mu0 <- lasso_terms(params_lasso_mu0$model_formula, x.tr0)
+  tt_pi  <- lasso_terms(params_lasso_pi$model_formula,  x.tr)
+  
+  X_tr_mu1 <- lasso_design(tt_mu1, x.tr1)
+  X_tr_mu0 <- lasso_design(tt_mu0, x.tr0)
+  X_tr_pi  <- lasso_design(tt_pi,  x.tr)
+  
+  lasso_mu1 <- glmnet(y = y.tr[a.tr == 1], x = X_tr_mu1, family = "gaussian",
+                      alpha = 1, intercept = TRUE, lambda = params_lasso_mu1$lambda)
+  lasso_mu0 <- glmnet(y = y.tr[a.tr == 0], x = X_tr_mu0, family = "gaussian",
+                      alpha = 1, intercept = TRUE, lambda = params_lasso_mu0$lambda)
+  lasso_pi  <- glmnet(y = a.tr, x = X_tr_pi, family = "binomial",
+                      alpha = 1, intercept = TRUE, lambda = params_lasso_pi$lambda)
   gam_pi <- mgcv::gam(a ~ s(i_parinc, k=20) + s(i_abil, k = 20) +
                         (male + black + hisp + i_daded + i_momed + i_intact +
                            i_sibsz + i_south + i_rural  + i_gpa + i_hsprog + i_mar18
@@ -257,15 +263,16 @@ for(k in 1:nsplits) {
   nuisance_mu1[test.idx, "mu1hat_rf"] <- predict(rf_mu1,
                                              data = x.te)$predictions
 
-  X_te <- model.matrix(params_lasso_mu0$model_formula, x.te)[,-1]
-  nuisance_mu0[test.idx, "mu0hat_lasso"] =  predict(lasso_mu0, type='response',
-                                                 newx = X_te) %>% as.numeric()
-  X_te <- model.matrix(params_lasso_mu1$model_formula, x.te)[,-1]
-  nuisance_mu1[test.idx, "mu1hat_lasso"] =  predict(lasso_mu1, type='response',
-                                                 newx = X_te) %>% as.numeric()
-  X_te <- model.matrix(params_lasso_pi$model_formula, x.te)[,-1]
-  nuisance_pi[test.idx, "pihat_lasso"] =  predict(lasso_pi, type='response',
-                                                 newx = X_te) %>% as.numeric()
+  X_te_mu1 <- lasso_design(tt_mu1, x.te)
+  X_te_mu0 <- lasso_design(tt_mu0, x.te)
+  X_te_pi  <- lasso_design(tt_pi,  x.te)
+  stopifnot(identical(colnames(X_te_mu1), colnames(X_tr_mu1)),
+            identical(colnames(X_te_pi),  colnames(X_tr_pi)))
+  
+  nuisance_mu1[test.idx, "mu1hat_lasso"] <- as.numeric(predict(lasso_mu1, newx = X_te_mu1, type = "response"))
+  nuisance_mu0[test.idx, "mu0hat_lasso"] <- as.numeric(predict(lasso_mu0, newx = X_te_mu0, type = "response"))
+  nuisance_pi[test.idx,  "pihat_lasso"]  <- as.numeric(predict(lasso_pi,  newx = X_te_pi,  type = "response"))
+  
   nuisance_mu0[test.idx, "mu0hat_gam"] <- predict(gam_mu0, type="response",
                                                   newdata = x.te)
   nuisance_mu1[test.idx, "mu1hat_gam"] <- predict(gam_mu1, type="response",

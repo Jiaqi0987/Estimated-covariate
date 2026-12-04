@@ -84,8 +84,10 @@ bc.estimator <- function(y, rhat, a, muhat, eval, hseq, deg = 1, g_type = "null"
   }
   return(list(est=est, df.or.h = best.h, se = se))
 }
-
-basis_fun = function(x, deg, basis = "polynomial", derivative = FALSE){
+bs_knots <- function(x, df) {
+  attr(splines::bs(x, df = df, degree = min(df, 3), Boundary.knots = c(0, 1)), "knots")
+}
+basis_fun = function(x, deg, basis = "polynomial", derivative = FALSE,knots = NULL){
   
   if(basis == "fourier"){
     if(derivative ==FALSE){
@@ -104,11 +106,13 @@ basis_fun = function(x, deg, basis = "polynomial", derivative = FALSE){
   } else if (basis == "bspline"){
     library(splines)
     library(splines2)
-    if(derivative==FALSE){
-      B <- bs(x, df = deg, degree = min(deg, 3), Boundary.knots = c(0, 1))
-      return(B)
-    } else{
-      return(splines2::dbs(x, derivs=1, df = deg, degree = min(deg, 3),
+    if (is.null(knots)) knots <- bs_knots(x, deg)   # when no knots given
+    if (length(knots) == 0) knots <- NULL           # df <= 3: no interior knots
+    if (!derivative) {
+      return(splines::bs(x, knots = knots, degree = min(deg, 3),
+                         Boundary.knots = c(0, 1)))
+    } else {
+      return(splines2::dbs(x, derivs = 1, knots = knots, degree = min(deg, 3),
                            Boundary.knots = c(0, 1)))
     }
   }else if (basis == "polynomial"){
@@ -147,17 +151,12 @@ cpi.spline <- function(y, a, rhat, der.est, eval, df.seq,
     return(list(est=est, fit=fit))
   } else {
 
-    get_est <- function(y, r_curr, a, eval, df, basis, knots = NA){
-      d.m <- cbind(1, basis_fun(r_curr, df, basis = basis))
+    get_est <- function(y, r_curr, a, eval, df, basis, knots = NULL){
+      d.m <- cbind(1, basis_fun(r_curr, df, basis = basis, knots = knots))
       mdl = lm(y~-1+d.m)
       bhat = coef(mdl)
       sigma_hat = summary(mdl)$sigma
-      if(basis =="bspline"){
-        eval.basis <- cbind(1, bs(eval, df = df, knots = knots, degree=min(df, 3),
-                                  Boundary.knots = c(0,1)))
-      }else{
-        eval.basis = cbind(1, basis_fun(eval, df, basis = basis))
-      }
+      eval.basis <- cbind(1, basis_fun(eval, df, basis = basis, knots = knots))
       est = eval.basis %*% bhat
     
       return(list(est=est))
@@ -173,8 +172,7 @@ cpi.spline <- function(y, a, rhat, der.est, eval, df.seq,
     for ( i in 1:length(df.seq)){
       df = df.seq[i]
       fold_err = rep(NA,5)
-      X = bs(rhat, df = df, Boundary.knots = c(0,1), degree = min(3,df))
-      knots   <- attr(X, "knots")
+      knots <- if (basis == "bspline") bs_knots(rhat, df) else NULL
       for(k in 1:5){
         idx_val <- which(fold_id == k)
         idx_tr  <- setdiff(seq_len(n), idx_val)
@@ -189,10 +187,7 @@ cpi.spline <- function(y, a, rhat, der.est, eval, df.seq,
     
     #df <- min(df.seq[cv_err/min(cv_err) < 1.01])
     df <-min(df.seq[which.min(cv_err)])
-    if(basis =="bspline"){
-      X = bs(rhat, df = df, Boundary.knots = c(0,1), degree = min(3,df))
-      knots   <- attr(X, "knots")
-    }
+    knots <- if (basis == "bspline") bs_knots(rhat, df) else NULL
     tmp = get_est(y,rhat,a, eval,df,basis, knots = knots)
     est = tmp$est
     
@@ -200,18 +195,8 @@ cpi.spline <- function(y, a, rhat, der.est, eval, df.seq,
     tmp = get_est(y = y, r_curr = rhat, a = a,eval = rhat, df = df, basis = basis, knots = knots)
     m_rhat = tmp$est
     
-    if(basis =="bspline"){
-      Phi_eval <- cbind(1, bs(eval, df = df, knots = knots, degree=min(df, 3),
-                                Boundary.knots = c(0,1)))
-    }else{
-      Phi_eval <- cbind(1, basis_fun(eval, df, basis = basis))
-    }
-    if(basis == "bspline"){
-      Phi_rhat <- cbind(1, bs(rhat, df = df, knots = knots, degree = min(df, 3),
-                              Boundary.knots = c(0, 1)))
-    } else {
-      Phi_rhat <- cbind(1, basis_fun(rhat, df, basis = basis))
-    }
+    Phi_eval <- cbind(1, basis_fun(eval, df, basis = basis, knots = knots))
+    Phi_rhat <- cbind(1, basis_fun(rhat, df, basis = basis, knots = knots))
     Qhat <- crossprod(Phi_rhat) / n
     Qinv <- tryCatch(solve(Qhat),
                      error = function(e) solve(Qhat + 1e-8 * diag(nrow(Qhat))))
@@ -241,9 +226,9 @@ bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
 
     out
   }
-  get_est = function(y,rhat,a,muhat,eval,df,basis,knots = NA){
-    d.m = cbind(1,basis_fun(rhat, df, basis = basis))
-    d.m.der = cbind(0,basis_fun(rhat, df, basis = basis, derivative = TRUE))
+  get_est = function(y,rhat,a,muhat,eval,df,basis,knots = NULL){
+    d.m = cbind(1,basis_fun(rhat, df, basis = basis,knots = knots))
+    d.m.der = cbind(0,basis_fun(rhat, df, basis = basis, derivative = TRUE,knots = knots))
     Qhat <- t(d.m)%*%d.m
     Rhat <- t(d.m)%*%y
     What <- diag(a - rhat)
@@ -253,11 +238,7 @@ bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
     Rtilde <- t(d.m)%*%y + t(d.m.der)%*%((a-rhat)*muhat)
     bhat <- Qinv %*%Rtilde + Qder%*%Rhat # bias-corrected betahat
 
-    if(basis =="bspline"){
-      eval.basis <- cbind(1,bs(eval, df = df, knots = knots, Boundary.knots = c(0,1), degree = min(3,df)))
-    }else{
-      eval.basis =cbind(1, basis_fun(eval, df, basis = basis))
-    }
+    eval.basis <- cbind(1, basis_fun(eval, df, basis = basis, knots = knots))
 
     est = eval.basis %*% bhat
     return(list(est=est, bhat=bhat, Qhat=Qhat, dotQ=dotQ,
@@ -271,8 +252,7 @@ bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
     for(i in 1:length(df.seq)){
       df = df.seq[i]
       fold_err = rep(NA,5)
-      X = bs(rhat, df = df, Boundary.knots = c(0,1), degree = min(3,df))
-      knots   <- attr(X, "knots")
+      knots <- if (basis == "bspline") bs_knots(rhat, df) else NULL
       for(k in 1:5){
         idx_val <- which(fold_id == k)
         idx_tr  <- setdiff(seq_len(n), idx_val)
@@ -291,10 +271,7 @@ bc.spline= function (y, rhat, a, muhat, eval, df.seq, basis, g_type = "null"){
   }else{
     df = df.seq
   }
-  if(basis == "bspline"){
-    X = bs(rhat, df = df, Boundary.knots = c(0,1), degree = min(3,df))
-    knots   <- attr(X, "knots")
-  }
+  knots <- if (basis == "bspline") bs_knots(rhat, df) else NULL
   res = get_est(y = y, rhat = rhat, a = a, muhat = muhat, eval = eval, df = df, basis = basis, knots = knots)
   est        <- res$est
   bhat       <- res$bhat
